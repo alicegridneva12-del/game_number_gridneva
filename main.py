@@ -87,7 +87,7 @@ class NumberGuessingGame:
                                    wraplength=400, justify='center')
         self.hint_label.pack(padx=10, pady=10)
     
-        ttk.Label(main_frame, text="📋 История ваших попыток:", style="Info.TLabel").grid(row=6, column=0, columnspan=3, sticky=tk.W, pady=(20, 5))
+        ttk.Label(main_frame, text="История ваших попыток:", style="Info.TLabel").grid(row=6, column=0, columnspan=3, sticky=tk.W, pady=(20, 5))
         
         list_frame = ttk.Frame(main_frame, style="Main.TFrame")
         list_frame.grid(row=7, column=0, columnspan=3, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 15))
@@ -129,6 +129,13 @@ class NumberGuessingGame:
     def new_game(self):
         #начало новой игры!!! (генерация числа и сброс состояния)
         try:
+            #проверка валидности диапазона перед генерацией числа
+            if self.min_number >= self.max_number:
+                raise ValueError("Минимальное число должно быть меньше максимального")
+            
+            if self.max_attempts <= 0:
+                raise ValueError("Количество попыток должно быть положительным числом")
+                
             self.secret_number = random.randint(self.min_number, self.max_number)
             self.attempts_left = self.max_attempts
             self.game_active = True
@@ -141,6 +148,9 @@ class NumberGuessingGame:
             self.guess_entry.delete(0, tk.END)
             self.guess_entry.focus()
             
+        except ValueError as e:
+            messagebox.showerror("Ошибка настроек", f"{str(e)}\n\nПожалуйста, проверьте настройки игры.")
+            self.game_active = False
         except Exception as e:
             self.handle_error(f"Ошибка при создании новой игры: {str(e)}")
     
@@ -148,19 +158,31 @@ class NumberGuessingGame:
         #проверка введенного пользователем числа
         if not self.game_active:
             return
+            
         try:
             guess_text = self.guess_entry.get().strip()
+            
             if not guess_text:
-                messagebox.showwarning("Внимание", "Пожалуйста, введите число")
+                messagebox.showwarning("Внимание", "Вы ничего не ввели! Пожалуйста, введите число.")
                 return
                 
             guess = int(guess_text)
         
             if guess < self.min_number or guess > self.max_number:
-                messagebox.showwarning("Внимание", 
-                                     f"Число должно быть в диапазоне от {self.min_number} до {self.max_number}")
+                messagebox.showwarning("Неверный диапазон", 
+                                     f"Число должно быть от {self.min_number} до {self.max_number}\n"
+                                     f"Вы ввели: {guess}")
                 return
             
+            if guess < 0 and self.min_number >= 0:
+                messagebox.showwarning("Неверное число", 
+                                     "В этой игре используются только положительные числа!")
+                return
+            
+            
+                
+            
+            #если все проверки пройдены, продолжаем игру
             self.attempts_left -= 1
             
             if guess == self.secret_number:
@@ -178,10 +200,27 @@ class NumberGuessingGame:
             self.update_attempts_display()
             self.guess_entry.delete(0, tk.END)
             
-        except ValueError:
-            messagebox.showerror("Ошибка", "Пожалуйста, введите целое число")
+        except ValueError as e:
+            #обработка случая, когда пользователь ввел не число
+            user_input = self.guess_entry.get()
+        
+            if user_input.isalpha():
+                messagebox.showerror("Ошибка ввода", 
+                                   f"Вы ввели текст '{user_input}'!\n"
+                                   "Пожалуйста, введите целое число.")
+            elif any(char in user_input for char in ['.', ',']):
+                messagebox.showerror("Ошибка ввода", 
+                                   "Я загадал целое число!\n"
+                                   "Пожалуйста, введите целое число без запятых и точек.")
+            else:
+                messagebox.showerror("Ошибка ввода", 
+                                   f"'{user_input}' - это не число!\n"
+                                   "Пожалуйста, введите целое число.")
+            
+            self.add_to_history(user_input, "ОШИБКА: не число")
+            
         except Exception as e:
-            self.handle_error(f"Ошибка при проверке числа: {str(e)}")
+            self.handle_error(f"Неожиданная ошибка при проверке числа: {str(e)}")
     
     def add_to_history(self, guess, result):
         attempt_number = self.max_attempts - self.attempts_left
@@ -242,18 +281,30 @@ class NumberGuessingGame:
             
             def apply_settings():
                 try:
-                    new_min = int(min_var.get())
-                    new_max = int(max_var.get())
-                    new_attempts = int(attempts_var.get())
+                    new_min = min_var.get()
+                    new_max = max_var.get()
+                    new_attempts = attempts_var.get()
+                
+                    if not new_min or not new_max or not new_attempts:
+                        raise ValueError("Все поля должны быть заполнены!")
                     
+                    new_min = int(new_min)
+                    new_max = int(new_max)
+                    new_attempts = int(new_attempts)
+                    
+                    #логика
                     if new_min >= new_max:
-                        messagebox.showerror("Ошибка", "Минимальное число должно быть меньше максимального")
-                        return
+                        raise ValueError("Минимальное число должно быть меньше максимального")
                     
                     if new_attempts <= 0:
-                        messagebox.showerror("Ошибка", "Количество попыток должно быть положительным числом")
-                        return
+                        raise ValueError("Количество попыток должно быть положительным числом")
                     
+                    if new_min < 0:
+                        raise ValueError("Минимальное число не может быть отрицательным")
+                    
+                    if new_max > 1000:
+                        raise ValueError("Слишком большой диапазон! Максимум 1000")
+                        
                     self.min_number = new_min
                     self.max_number = new_max
                     self.max_attempts = new_attempts
@@ -261,10 +312,16 @@ class NumberGuessingGame:
                     settings_window.destroy()
                     self.new_game()
                     
-                except ValueError:
-                    messagebox.showerror("Ошибка", "Пожалуйста, введите корректные числовые значения")
+                except ValueError as e:
+                    error_message = str(e)
+                    
+                    if "invalid literal" in error_message:
+                        messagebox.showerror("Ошибка", "Пожалуйста, введите корректные числовые значения!")
+                    else:
+                        messagebox.showerror("Ошибка", f"{error_message}")
+                        
                 except Exception as e:
-                    self.handle_error(f"Ошибка при применении настроек: {str(e)}")
+                    self.handle_error(f"Неожиданная ошибка в настройках: {str(e)}")
             
             ttk.Button(button_frame, text="Применить", command=apply_settings, style="Success.TButton").grid(row=0, column=0, padx=8)
             ttk.Button(button_frame, text="Отмена", command=settings_window.destroy, style="Danger.TButton").grid(row=0, column=1, padx=8)
